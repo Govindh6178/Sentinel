@@ -39,6 +39,24 @@ class Operations(unittest.TestCase):
             propose("example/code","abc","calc.py",b"pass",api)
         self.assertEqual(api.call_count,2)
 
+    def test_snapshot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            with porcelain.init(tmp) as repo:
+                (root/"src").mkdir()
+                (root/"src"/"calc.py").write_bytes(b"n = 0\n")
+                repo.get_worktree().stage(["src/calc.py"])
+                user=b"Test <test@example.org>"
+                repo.get_worktree().commit(message=b"fixture",author=user,committer=user)
+            delta=root/"fix.patch"
+            delta.write_bytes(b"--- a/src/calc.py\n+++ b/src/calc.py\n@@ -1 +1 @@\n-n = 0\n+n = 1\n")
+            def apply_edit(cmd, cwd, **kwargs):
+                (Path(cwd)/"src"/"calc.py").write_bytes(b"n = 1\n")
+            with patch("ops.subprocess.run",side_effect=apply_edit):
+                _,_,files=snapshot(root,delta)
+            self.assertEqual(files,{"src/calc.py":b"n = 1\n"})
+            self.assertEqual((root/"src"/"calc.py").read_bytes(),b"n = 0\n")
+
     @unittest.skipUnless(os.getenv("SENTINEL_CONTAINER_TEST")=="1","requires Git and Docker")
     def test_container(self):
         with tempfile.TemporaryDirectory() as tmp:

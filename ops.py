@@ -127,7 +127,7 @@ def snapshot(root, patch):
                     if size > 32000000 or len(files) >= 4000:
                         raise ValueError("Repository exceeds the isolated test limit")
                     files[key] = blob.data
-        traverse(repo[head].tree)
+        traverse(repo[repo[head].tree])
     if name not in files:
         raise ValueError("Patch target missing from HEAD")
     with tempfile.TemporaryDirectory() as tmp:
