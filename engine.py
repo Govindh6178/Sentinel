@@ -99,6 +99,8 @@ def ask(data, local):
         model = os.getenv("OLLAMA_MODEL","qwen2.5-coder:3b")
         url = "http://127.0.0.1:11434/api/generate"
         body = dict(model=model, prompt=prompt, format=spec, stream=False, options=dict(temperature=0,num_predict=500,num_ctx=4096))
+        if os.getenv("SENTINEL_CPU")=="1":
+            body["options"].update(num_gpu=0,num_thread=6)
     else:
         model = os.getenv("GEMINI_MODEL","gemini-2.5-flash")
         if not os.getenv("GEMINI_API_KEY") or not re.fullmatch(r"[\w.-]+",model):
@@ -106,7 +108,7 @@ def ask(data, local):
         headers["x-goog-api-key"] = os.environ["GEMINI_API_KEY"]
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         body = {"contents":[{"parts":[{"text":prompt}]}],"generationConfig":{"responseMimeType":"application/json","responseSchema":spec,"temperature":0}}
-    with urllib.request.urlopen(urllib.request.Request(url,json.dumps(body).encode(),headers),timeout=100) as r:
+    with urllib.request.urlopen(urllib.request.Request(url,json.dumps(body).encode(),headers),timeout=300 if local else 100) as r:
         result = json.loads(r.read(1000000))
     answer = result["response"] if local else result["candidates"][0]["content"]["parts"][-1]["text"]
     return model, json.loads(answer), result.get("eval_count" if local else "usageMetadata")

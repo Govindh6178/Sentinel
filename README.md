@@ -102,3 +102,8 @@ python ops.py pr ../billing ../incident-1.patch OWNER/billing
 ## Verification
 
 Run python -m unittest -v. The container integration test requires SENTINEL_CONTAINER_TEST=1 and a running Docker engine. CI enables it on Ubuntu and checks both a passing edit and the original failing version.
+
+### CPU fallback
+
+If GPU initialization stalls, start Ollama and use AgentCPU.cmd instead of Agent.cmd. For the benchmark set SENTINEL_CPU=1 in the shell before running python benchmark.py. The local provider permits up to 300 seconds for a cold request. The coordinator checks its time budget between calls.
+
