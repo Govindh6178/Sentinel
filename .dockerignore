@@ -1,0 +1,5 @@
+*
+!assets/
+!templates/
+!cloud.py
+!requirements.txt
