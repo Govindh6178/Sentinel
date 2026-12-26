@@ -17,3 +17,12 @@ jobs:
       - run: python -m unittest -v
         env:
           SENTINEL_CONTAINER_TEST: '1'
+
+      - name: Build and probe the hosted service
+        run: |
+          docker build -t sentinel-ci .
+          docker run -d --name sentinel-ci -p 127.0.0.1:18765:8765 -e SENTINEL_ORIGIN=https://sentinel.invalid -e SENTINEL_SECRET="$(openssl rand -hex 32)" sentinel-ci
+          trap 'docker rm -fv sentinel-ci' EXIT
+          curl -fsS --retry 8 --retry-connrefused -H 'Host: sentinel.invalid' http://127.0.0.1:18765/ready
+          curl -fsS -H 'Host: sentinel.invalid' http://127.0.0.1:18765/login | grep 'Welcome back'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: sentinel.invalid' http://127.0.0.1:18765/register)" = 403
