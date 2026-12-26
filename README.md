@@ -1,5 +1,7 @@
 # Sentinel · Incident intelligence
 
+[Open the browser inspector on Hugging Face](https://huggingface.co/spaces/Go78/Sentinel) · [Command-line workflows](#command-line-workflows)
+
 Sentinel answers a practical question after a Python crash. Which code change should I inspect first?
 
 **Start.cmd** opens your web workspace. **Agent.cmd** opens a desktop companion on the machine that holds your Git checkout. Both can run on one laptop. A separate server can host the web workspace over HTTPS.
@@ -55,8 +57,27 @@ Use a TLS reverse proxy preserving the original Host header. Restrict registrati
 
 ## Scope
 
-This is a single-instance application with separate personal accounts. There is no team sharing, billing, automatic log collection, email recovery, sandboxed patch execution or PR creation. History stops at file creation or renames. Repeated lines, ambiguous file suffixes and revision mismatches can affect attribution. Source files must be UTF-8 Python under 128 KB. Reports must fit 256 KB. The dashboard loads an account's full incident list. Plan pagination, access controls, monitoring and retention before opening registration to the public.
+This is a single-instance application with separate personal accounts. Log monitoring, Docker verification and GitHub draft PR submission are separate CLI workflows. There is no team sharing, billing or email recovery. History stops at file creation or renames. Repeated lines, ambiguous file suffixes and revision mismatches can affect attribution. Source files must be UTF-8 Python under 128 KB. Reports must fit 256 KB. The dashboard loads an account's full incident list. Plan pagination, access controls, monitoring and retention before opening registration to the public.
 
-## Resume wording
+## Command-line workflows
 
-Built a multi-account incident investigation application with a Python desktop agent that traces exceptions through Git history, previews reports before upload and validates optional AI-generated patches. Implemented revocable agent credentials, recurring incident detection and account-isolation tests.
+Use Ops.cmd after Start.cmd installs dependencies, or run python ops.py in the environment with requirements installed. Run from the project folder. Use trusted repositories only.
+
+```sh
+python ops.py clone Govindh6178/Sentinel ../sentinel-checkout
+python ops.py watch ../billing ../service.log ../private-outbox
+python ops.py send ../private-outbox/REPORT.json http://127.0.0.1:8765
+python ops.py verify ../billing ../incident-1.patch
+python ops.py pr ../billing ../incident-1.patch OWNER/billing
+```
+
+- **clone** downloads a public GitHub repository to a new folder using Dulwich. Match the deployed commit before investigating.
+- **watch** follows new lines in a plain Python log, recognizes standard multiline tracebacks and writes Git evidence into a private folder. Start it before reproducing the issue. Use a folder outside both repositories. Protect these plaintext reports. It does not send them automatically. Interleaved, prefixed or custom exceptions may be missed.
+- **send** needs SENTINEL_AGENT_KEY from your environment and asks for SEND after showing the report. Replace REPORT.json with an actual generated name. Repeated sends count as separate reports.
+- **verify** needs Git and Docker with Linux containers. It applies one Sentinel-style Python patch in a scratch folder and tests an in-memory copy of tracked regular files from HEAD. Unittest discovery runs in python:3.12-slim with no network, host mounts or credentials, limited memory and a 120-second timeout. Use standard-library tests. A failing suite or zero discovered tests blocks publication. This workflow skips symlinks and submodules. A container cannot guarantee safety for hostile code.
+- **pr** reruns verification, displays the proposed diff and requires you to type the destination owner/repo. Set GH_TOKEN only on the agent machine with contents and pull request write access to that repository. The default branch must exactly match local HEAD. A new branch and draft PR are created without merging. If GitHub rejects the PR after branch creation, the branch may remain. The API path uses a test double in CI.
+- **inspector.html** runs offline or in the public Space. It aligns two pasted source revisions locally and identifies a changed block or a moved line. It does not use AI or access the private dashboard. The full desktop agent scans Git history.
+
+## Verification
+
+Run python -m unittest -v. The container integration test requires SENTINEL_CONTAINER_TEST=1 and a running Docker engine. CI enables it on Ubuntu and checks both a passing edit and the original failing version.
