@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sentinel · {{page or 'Workspace access'}}</title><link rel="stylesheet" href="/assets/ui.css"><script defer src="/assets/ui.js"></script></head>
+{% macro csrf() %}<input type="hidden" name="csrf" value="{{session.csrf}}">{% endmacro %}
+{% macro brand() %}<div class="brand"><svg width="32" height="35" viewBox="0 0 32 35"><path fill="#43d3b3" d="M16 1 30 7v10Q28 28 16 34 4 28 2 17V7Z"/><path fill="#10233b" d="m6 16 10-7 10 7-10 8z"/><circle cx="16" cy="16" r="3.6" fill="white"/></svg>Sentinel</div>{% endmacro %}
+{% macro messages() %}{% for text in get_flashed_messages() %}<p class="alert">{{text}}</p>{% endfor %}{% endmacro %}
+<body {% if not auth and not key and not current %}data-refresh="yes"{% endif %}>
+{% if auth %}
+<main class="welcome">
+<section class="scene">{{brand()}}<div><small>INCIDENT INTELLIGENCE</small><h1>Trace the change<br>behind a crash.</h1><p>Follow a Python exception back through Git history. Inspect Git history locally and choose which evidence to share.</p></div>
+<svg class="land" viewBox="0 0 700 420" aria-hidden="true">
+<defs><linearGradient id="beam"><stop stop-color="#a2ffea" stop-opacity="0"/><stop offset="1" stop-color="#adffea" stop-opacity=".86"/></linearGradient><radialGradient id="glow"><stop stop-color="#63ffdb" stop-opacity=".6"/><stop offset="1" stop-color="#43d3b3" stop-opacity="0"/></radialGradient></defs>
+<circle cx="505" cy="127" r="110" fill="url(#glow)"/><path fill="url(#beam)" d="M505 124 0 40V213L505 131Z"/>
+<g fill="#a2ffea">{% for x,y in [(40,26),(245,36),(380,75),(613,58),(557,19),(431,30),(160,92),(638,149)] %}<circle cx="{{x}}" cy="{{y}}" r="1.6"/>{% endfor %}</g>
+<path fill="#21495f" d="M0 195 56 172 138 220 214 204 317 253 391 239 510 260 700 152V420H0Z"/>
+<path fill="#17374d" d="M0 237 79 218 200 273 270 255 395 298 700 201V420H0Z"/>
+<path fill="#9fd8d1" d="M494 145H516L530 277H480Z"/><path fill="#387380" d="M505 145H516L530 277H505Z"/>
+<path fill="#0c263c" d="M484 139H526V148H484ZM488 113 505 98 522 113Z"/><path fill="#c4fff2" d="M494 117H516V136H494Z"/>
+<path fill="#0c263c" d="M0 318 143 293 202 312 364 291 462 256 560 249 700 295V420H0Z"/>
+{% for i in range(9) %}<path fill="none" stroke="#256174" stroke-width="1" d="M0 {{330+i*12}} Q160 {{277+i*16}} 270 {{332+i*12}} T540 {{312+i*16}} T760 {{345+i*10}}"/>{% endfor %}</svg></section>
+<section class="access"><form method="post">{{csrf()}}<small>WORKSPACE ACCESS</small><h2>{{'Create your account' if signup else 'Welcome back'}}</h2>
+<p>{{'Start with a private incident workspace.' if signup else 'Sign in to your Sentinel workspace.'}}</p>{{messages()}}
+<label>Email address<input type="email" placeholder="you@company.com" name="email" required autocomplete="email"></label>
+<label>Password<input type="password" minlength="12" maxlength="200" placeholder="12 or more characters" name="password" required autocomplete="{{'new' if signup else 'current'}}-password"></label>
+<button>{{'Create account' if signup else 'Sign in'}} &nbsp; →</button>
+<p>{{'Already registered?' if signup else 'New to Sentinel?'}} <a href="{{'/login' if signup else '/register'}}">{{'Sign in' if signup else 'Create account'}}</a></p></form></section></main>
+{% else %}
+<aside>{{brand()}}<small>WORKSPACE</small>
+{% for title,url,icon in [('Overview','/','M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z'),('Incidents','/incidents','M1 12h6l3-9 4 18 3-9h6'),('Agents','/agents','M3 4h18v13H3z M12 17v4 M7 21h10')] %}
+<a href="{{url}}" class="{{'selected' if page==title}}"><svg width="19" height="19" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" d="{{icon}}"/></svg>{{title}}</a>{% endfor %}
+<footer><div class="avatar">{{session.email[0]|upper}}</div><p>{{session.email}}</p><form action="/logout" method="post">{{csrf()}}<button class="link">Sign out</button></form></footer></aside>
+<main class="shell"><header>Workspace &nbsp; / &nbsp; {{page}} <span>UTC &nbsp; · &nbsp; {{now|stamp}}</span></header>
+<div class="content">{{messages()}}
+{% if current %}
+{% set r=current %}{% set d=r.evidence %}{% set a=r.analysis %}
+<a href="/incidents">← All incidents</a><div class="split"><h2>{{d.error}}</h2><form method="post">{{csrf()}}<input type="hidden" name="version" value="{{r.version}}"><button>{{'Reopen' if r.closed else 'Resolve incident'}}</button></form></div>
+<p>#{{r.id}} · {{r.name}} · {{r.hits}} report{{'s' if r.hits!=1}} · {{r.seen|stamp}} UTC</p>
+<section class="panel"><small>01 / FAILING FRAME</small><h3>{{d.path}} · line {{d.line}}</h3><p>HEAD {{d.head[:12]}}</p><pre>{{d.context}}</pre></section>
+<section class="panel"><small>02 / GIT HISTORY</small><h3>{{d.scanned}} parent comparisons</h3>
+{% for c in d.changes %}<p>{{c.commit[:12]}} · {{c.title}}</p><div class="compare"><div>Previous<pre>{{c.before or 'Line added'}}</pre></div><div>Changed to<pre>{{c.after}}</pre></div></div><p>This change touched the failing line. Check whether it caused the exception.</p>{% else %}<p>No line change found in the available history.</p>{% endfor %}</section>
+<section class="panel"><small>03 / MODEL REVIEW</small>{% if a.model %}<h3>{{a.model}} · {{a.attempts}} attempt(s)</h3><p>{{a.diagnosis}}</p><h3>Suggested regression test</h3><p>{{a.test}}</p>{% if a.diff %}<pre>{{a.diff}}</pre><p>Syntax checked by the agent. Review and run tests before applying.</p><a href="/patch/{{r.id}}/{{r.version}}">Download proposed patch ↓</a>{% endif %}{% else %}<p>Git evidence only. No AI review attached.</p>{% endif %}</section>
+{% elif page=='Agents' %}
+<h2>Local agents</h2><p>Connect a laptop to send reviewed reports from a local repository.</p>
+<section class="panel">{% if key %}<h3>Copy your agent key now</h3><p>This key appears once. Keep it private and close this page after pairing.</p><pre id="key">{{key}}</pre><button id="copy">Copy key</button> &nbsp; <a href="/agents">Done</a>
+{% else %}<h3>Pair a device</h3><form class="pair" method="post">{{csrf()}}<input aria-label="Agent name" name="name" maxlength="60" required placeholder="Device or project name"><button>Generate key</button></form>{% endif %}
+<ol><li>Run <b>Agent.cmd</b> on your computer.</li><li>Enter <b>{{origin}}</b> and the key, then choose Connect.</li><li>Select a Git folder, paste a Python traceback and review the report before sending.</li></ol></section>
+<section class="panel"><h3>Registered devices</h3>{% for a in agents %}<div class="split device"><b>{{a.name}}</b><span>{{'Revoked' if a.seen==-1 else 'Online' if a.seen>now-65 else 'Last seen '+(a.seen|stamp) if a.seen else 'Awaiting connection'}}</span>{% if a.seen!=-1 %}<form method="post" data-confirm action="/revoke/{{a.id}}">{{csrf()}}<button class="link">Revoke</button></form>{% endif %}</div>{% else %}<p>No keys issued yet.</p>{% endfor %}</section>
+{% else %}
+<div class="split"><h2>{{page}}</h2><a class="btn" href="/agents">＋ Pair agent</a></div>
+{% if page=='Overview' %}
+<p>Incident activity across your connected repositories.</p>
+<div class="stats">{% for name,val in [('Open incidents',items|rejectattr('closed')|list|length),('Resolved',items|selectattr('closed')|list|length),('Agents online',online)] %}<section class="panel"><span>{{name}}</span><strong>{{val}}</strong></section>{% endfor %}</div>
+{% if not online and not items %}<section class="panel call"><small>GETTING STARTED</small><h3>Connect your first repository</h3><p>Run the local agent to trace a Python crash. Only the report you approve reaches this workspace.</p><a href="/agents">Set up your agent →</a></section>{% endif %}
+<section class="panel"><div class="split"><h3>Report volume</h3><span>14 days · {{total}} report{{'s' if total!=1}}</span></div><div class="chart">{% for day,n in series %}<div title="{{day}} · {{n}}"><b>{{n or ''}}</b><i style="height:{{90*n/peak}}px"></i><span>{{day}}</span></div>{% endfor %}</div></section>
+{% endif %}
+<section class="panel"><div class="split"><h3>{{'Recent incidents' if page=='Overview' else 'All incidents'}}</h3>{% if page=='Overview' %}<a href="/incidents">View all →</a>{% else %}<div class="pair"><input id="search" placeholder="Search incidents" aria-label="Search"><select id="filter" aria-label="Status"><option value="">All statuses</option><option>Open</option><option>Resolved</option></select></div>{% endif %}</div>
+{% for r in (items[:5] if page=='Overview' else items) %}<a class="row" href="/incidents/{{r.id}}" data-state="{{'Resolved' if r.closed else 'Open'}}"><div><b>{{r.evidence.error}}</b><p>{{r.evidence.path}} · {{r.name}}</p></div><div><span class="badge {{'done' if r.closed}}">{{'Resolved' if r.closed else 'Open'}}</span></div><span>× {{r.hits}}</span><span>{{r.seen|stamp}} →</span></a>{% else %}<p>Reports sent from an agent will appear here.</p>{% endfor %}<p id="none" hidden>No matching incidents.</p></section>
+{% endif %}</div></main>{% endif %}</body></html>

@@ -1,0 +1,45 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Sentinel • Incident desk</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101418;color:#edf0ef;font:15px/1.5 system-ui}header,main{max-width:1220px;margin:auto;padding:24px 5%}header,nav{display:flex;justify-content:space-between;align-items:center;gap:12px}header{border-bottom:1px solid #32393e;font-size:21px;letter-spacing:1px}b,small,label{color:#91e9c3}small,label{font:12px monospace;letter-spacing:1px}h1{font-size:34px;letter-spacing:-1px;margin:8px 0 24px}h2{font-size:20px;overflow-wrap:anywhere}p{color:#b6c2cb;overflow-wrap:anywhere}section,aside,article,dialog{background:#181e23;border:1px solid #333e47;border-radius:12px;padding:22px}button,a,input,textarea,select{background:#222b32;color:inherit;border:1px solid #3a4650;border-radius:7px;padding:11px 15px;font:inherit}button,a{cursor:pointer;text-decoration:none}button:hover,a:hover,.active{border-color:#91e9c3}button:disabled{opacity:.5}.primary{background:#91e9c3;color:#10271c;font-weight:650}main>div{display:grid;grid-template-columns:30% 1fr;gap:18px}aside button{width:100%;text-align:left;margin-top:12px;overflow-wrap:anywhere}article,aside{min-width:0}pre,textarea{background:#0d1115;padding:16px;font:13px/1.65 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:8px}dialog{color:inherit;width:min(600px,95%)}dialog::backdrop{background:#000a}input,textarea,select{display:block;width:100%;margin:6px 0 16px}section{grid-column:1/-1;padding:6vw}strong{color:#ffb987}hr{border:0;border-top:1px solid #344048;margin:24px 0}@media(max-width:720px){main>div{display:block}aside{margin-bottom:14px}h1{font-size:25px}nav{flex-wrap:wrap}}
+</style>
+<header><span><b>◈</b> Sentinel</span><small>● LOCAL WORKSPACE</small></header>
+<main><nav><h1>Incidents</h1><button class=primary onclick="modal.showModal()">＋ Investigate</button></nav><details style="margin-bottom:20px"><summary style="cursor:pointer;color:#91e9c3">How does Sentinel find the change?</summary>
+<p>1. Paste the error from a Python app. The traceback tells us which line failed.</p>
+<p>2. Sentinel follows that line backwards through Git. If a new comment moved it from line 2 to 3, we follow it back to line 2. We stop when the code itself changed.</p>
+<p>3. You decide whether the change explains the crash. Optional AI review suggests a reason and a test. A patch that compiles can still be wrong.</p>
+<p>Each submission counts once. Matching errors reopen the same case and replace its previous analysis.</p></details><div id=desk></div></main>
+<dialog id=modal><form id=entry><nav><h2>Investigate a traceback</h2><button type=button onclick="modal.close()">Close</button></nav>
+<label>GIT REPOSITORY · DEPLOYED HEAD<input name=root required placeholder="C:\projects\billing"></label>
+<label>PYTHON TRACEBACK<textarea required name=log rows=7 placeholder="Paste the full exception here"></textarea></label>
+<label>ANALYSIS<select name=provider><option value=offline>Local Git evidence only</option><option value=ollama>Git + local Ollama</option><option value=gemini>Git + Google Gemini</option></select></label>
+<p id=notice></p><strong id=warning></strong><button id=run class=primary>Run investigation</button></form></dialog>
+<script>
+const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+let rows=[]
+async function api(url,data){
+ const r=await fetch(url,data?{method:'POST',headers:{'Content-Type':'application/json','X-Sentinel':'1'},body:JSON.stringify(data)}:{})
+ if(!r.ok)throw Error((await r.json().catch(()=>({}))).error||'Request failed • '+r.status)
+ return r.json()
+}
+entry.provider.onchange=()=>notice.textContent=entry.provider.value==='gemini'?'Running sends exception type, file path, nearby code, function and matching Git change to Google. Check for secrets first.':'Evidence stays on this computer. The database stores source excerpts.'
+entry.provider.onchange()
+entry.onsubmit=async e=>{
+ e.preventDefault();run.disabled=true;run.textContent='Investigating…';warning.textContent=''
+ try{let r=await api('/cases',Object.fromEntries(new FormData(entry)));await load(r.id);modal.close();entry.log.value=''}
+ catch(e){warning.textContent=e.message}finally{run.disabled=false;run.textContent='Run investigation'}
+}
+async function change(id,version,state){try{await api('/cases/'+id,{version,state});await load(id)}catch(e){alert(e.message)}}
+async function load(id){rows=await api('/cases');show(id||rows[0]?.id)}
+function show(id){
+ if(!rows.length){desk.innerHTML='<section><small>01 / GET STARTED</small><h1>Trace an exception back to code.</h1><p>Choose a local Git repository and paste a Python traceback. Sentinel follows the failing line through up to 80 commits.</p><button onclick="modal.showModal()">Start first investigation →</button></section>';return}
+ let r=rows.find(x=>x.id===id)||rows[0],d=r.evidence,a=r.analysis,c=d.changes[0]
+ desk.innerHTML=`<aside><small>${rows.filter(x=>x.state==='Open').length} OPEN / ${rows.length} RECENT</small>${rows.map(x=>`<button class="${x.id===r.id?'active':''}" onclick="show(${x.id})"><small>#${x.id} · ${x.state} · ×${x.hits}</small><br>${esc(x.evidence.error)}<br>${esc(x.evidence.path)}</button>`).join('')}</aside>
+ <article><nav><small>INCIDENT #${r.id} / ${r.state}</small><button onclick="change(${r.id},${r.version},'${r.state==='Open'?'Resolved':'Open'}')">${r.state==='Open'?'Resolve':'Reopen'}</button></nav>
+ <h2>${esc(d.error)}</h2><p>${r.hits} occurrences · ${r.seen} UTC</p>
+ <small>01 / SOURCE · HEAD ${d.head.slice(0,10)}</small><p>${esc(d.path)} · line ${d.line}</p><pre>${esc(d.context)}</pre>
+ <small>02 / HISTORY · ${d.scanned} COMPARISONS</small>
+ ${c?`<p>${c.commit.slice(0,10)} · ${esc(c.title)}</p><strong>Previous</strong><pre>${esc(c.before)||'Line added'}</pre><b>Changed to</b><pre>${esc(c.after)}</pre><p>This commit touched the line. Causation is unverified.</p>`:'<p>No matching line change found within available history.</p>'}
+ <hr><small>03 / AI REVIEW</small>${a.model?`<p>${esc(a.model)} · ${a.seconds}s · ${a.attempts} attempt(s)</p><h2>Hypothesis</h2><p>${esc(a.diagnosis)}</p><b>Suggested regression test</b><p>${esc(a.test)}</p>${a.diff?`<pre>${esc(a.diff)}</pre><p>Syntax checked only. Review and test before applying.</p><a href="/cases/${r.id}/${r.version}/patch">Download patch ↓</a>`:'<p>No patch proposed.</p>'}`:`<p>${esc(a.error||'Git evidence only. No model called.')}</p>`}</article>`
+}
+load().catch(e=>desk.textContent=e.message)
+</script></html>
