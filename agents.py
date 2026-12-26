@@ -1,5 +1,6 @@
 """Bounded read-only investigation and patch review. No model-directed execution."""
 import time
+import ast
 
 ROLES = {
     "investigator": ("Choose history to inspect the previous edit or context to inspect surrounding lines. "
@@ -10,16 +11,33 @@ ROLES = {
                "Use original and replacement strings without line numbers. If requirements are unclear, "
                "set both strings to empty. Never change tests or import dependencies.",
                {"diagnosis":None,"test":None,"original":None,"replacement":None}),
-    "reviewer": ("Compare deployed_buggy_statement against proposed_statement. The deployed statement is broken. Check whether the proposal prevents the exception while preserving prior behavior. If the proposed statement restores a working guard from the prior version, accept it. "
-                 "Reject unrelated changes, dangerous code and unsupported assumptions. Use revise for a concrete "
-                 "correctable defect, abstain for insufficient evidence, accept only for a supported fix. "
-                 "Give one short reason.", {"decision":["accept","revise","abstain"],"reason":None})
+    "reviewer": ("Review ONLY the candidate Python statement. Trace the failing input through it, "
+                 "then check a normal input. Explain the result in one sentence BEFORE giving the decision. "
+                 "An exact historical restoration is evidence of intended behavior, not proof. "
+                 "Accept if the guard handles the reported failure and normal behavior is preserved. "
+                 "Revise if an identifiable bug remains. Abstain if evidence is insufficient or unsafe.",
+                 {"reason":None,"decision":["accept","revise","abstain"]})
 }
 
 
 def schema(role):
     return {"type":"object","properties":{k:dict(type="string",**({"enum":v} if v else {}))
         for k,v in ROLES[role][1].items()},"required":list(ROLES[role][1])}
+
+
+def structural_match(left,right):
+    try:
+        return ast.dump(ast.parse(left.strip()))==ast.dump(ast.parse(right.strip()))
+    except (SyntaxError,ValueError,RecursionError):
+        return False
+
+
+def review_inputs(data,line,diff):
+    proposed="\n".join(row[1:] for row in diff.splitlines()[2:] if row.startswith("+")).strip()
+    prior=data["changes"][0]["before"].strip() if data["changes"] else ""
+    return dict(exception=data["error"],broken=line.strip(),candidate=proposed,
+                restores_prior_statement=bool(prior and structural_match(proposed,prior)),
+                prior=prior or "unavailable")
 
 
 def run(data,src,local,ask,patch):
@@ -49,6 +67,8 @@ def run(data,src,local,ask,patch):
     events.append("read "+tool)
     evidence=dict(frame,hypothesis=plan["hypothesis"])
     evidence[tool]=data["changes"][:1] if tool=="history" else data["context"][:3500]
+    if tool=="history":
+        evidence["previous_statement"]=data["changes"][0]["before"].strip()
     verdict="abstain"
     reason="No supported patch proposed."
     exported=""
@@ -56,6 +76,8 @@ def run(data,src,local,ask,patch):
         _,candidate=call("repair",evidence)
         if not candidate["diagnosis"].strip() or not candidate["test"].strip():
             raise ValueError("Missing diagnosis or regression check")
+        if candidate["original"].strip() and structural_match(candidate["original"],line):
+            candidate["original"]=line.strip()
         if candidate["original"]==line.strip() and candidate["replacement"].strip():
             candidate["replacement"]=candidate["replacement"].strip()
         try:
@@ -69,11 +91,13 @@ def run(data,src,local,ask,patch):
             reason="No supported edit returned."
             break
         events.append("syntax passed")
-        _,critic=call("reviewer",dict(error=data["error"],deployed_buggy_statement=line.strip(),
-                      proposed_statement="\n".join(row[1:] for row in diff.splitlines()
-                           if row.startswith("+") and not row.startswith("+++ ")).strip()[:4000],
-                      prior_version=data["changes"][0]["before"].strip() if data["changes"] else "unknown",
-                      suggested_test=candidate["test"]))
+        facts=review_inputs(data,line,diff)
+        if len(diff)>5000 or not facts["candidate"]:
+            reason="Edit exceeded review scope."
+            break
+        if facts["restores_prior_statement"]:
+            events.append("matches prior syntax")
+        _,critic=call("reviewer",facts)
         reason=critic["reason"]
         events.append(critic["decision"])
         if critic["decision"]=="accept" and reason.strip() and len(diff)<=5000:

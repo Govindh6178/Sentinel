@@ -45,3 +45,19 @@ class ReviewTests(unittest.TestCase):
         result=self.simulate(self.plan,broken,broken)
         self.assertFalse(result["diff"])
         self.assertEqual(result["calls"],3)
+
+    def test_ast_equivalent_original(self):
+        result=self.simulate(self.plan,dict(self.edit,original="return items[ 0 ]"),
+            dict(decision="accept",reason="Restores the previous guard"))
+        self.assertIn("matches prior syntax",result["steps"])
+        self.assertIn("if items",result["diff"])
+
+    def test_no_history_shortcut(self):
+        result=self.simulate(self.plan,self.edit,dict(decision="abstain",reason="Unknown contract"))
+        self.assertIn("matches prior syntax",result["steps"])
+        self.assertEqual(result["diff"],"")
+
+    def test_unrelated_original(self):
+        invalid=dict(self.edit,original="return items[1]")
+        result=self.simulate(self.plan,invalid,invalid)
+        self.assertFalse(result["diff"])
