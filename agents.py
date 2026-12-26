@@ -10,7 +10,7 @@ ROLES = {
                "Use original and replacement strings without line numbers. If requirements are unclear, "
                "set both strings to empty. Never change tests or import dependencies.",
                {"diagnosis":None,"test":None,"original":None,"replacement":None}),
-    "reviewer": ("Independently assess whether the diff corrects the exception and preserves the apparent contract. "
+    "reviewer": ("Compare deployed_buggy_statement against proposed_statement. The deployed statement is broken. Check whether the proposal prevents the exception while preserving prior behavior. If the proposed statement restores a working guard from the prior version, accept it. "
                  "Reject unrelated changes, dangerous code and unsupported assumptions. Use revise for a concrete "
                  "correctable defect, abstain for insufficient evidence, accept only for a supported fix. "
                  "Give one short reason.", {"decision":["accept","revise","abstain"],"reason":None})
@@ -69,8 +69,11 @@ def run(data,src,local,ask,patch):
             reason="No supported edit returned."
             break
         events.append("syntax passed")
-        _,critic=call("reviewer",dict(frame,context=data["context"][:3500],
-                      history=data["changes"][:1],diff=diff[:5000],test=candidate["test"]))
+        _,critic=call("reviewer",dict(error=data["error"],deployed_buggy_statement=line.strip(),
+                      proposed_statement="\n".join(row[1:] for row in diff.splitlines()
+                           if row.startswith("+") and not row.startswith("+++ ")).strip()[:4000],
+                      prior_version=data["changes"][0]["before"].strip() if data["changes"] else "unknown",
+                      suggested_test=candidate["test"]))
         reason=critic["reason"]
         events.append(critic["decision"])
         if critic["decision"]=="accept" and reason.strip() and len(diff)<=5000:
