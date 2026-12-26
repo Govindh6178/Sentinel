@@ -41,7 +41,7 @@ class Investigation(unittest.TestCase):
     def test_retry(self):
         d,s = investigate(**self.data)
         answer = dict(diagnosis="possible zero",test="price(0)",original="return 10 / n")
-        with mock("engine.ask",side_effect=[("test",dict(answer,replacement=x),0) for x in ["return (","return 10 / (n or 1)"]]):
+        with mock("engine.ask",side_effect=[("test",dict(tool="history",hypothesis="zero"),0),("test",dict(answer,replacement="return ("),0),("test",dict(answer,replacement="return 10 / (n or 1)"),0),("test",dict(decision="accept",reason="matches previous"),0)]):
             result = review(d,s,True)
         self.assertEqual(result["attempts"],2)
         self.assertIn("+    return 10 / (n or 1)",result["diff"])

@@ -12,12 +12,14 @@ class Direct(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args):
         return None
 
-def send(url,key,action,payload):
+def send(url,key,action,payload,delivery=None):
     parsed=urllib.parse.urlsplit(url)
     if url!="http://127.0.0.1:8765" and (parsed.scheme!="https" or not parsed.hostname or parsed.path or parsed.query or parsed.fragment or parsed.username):
         raise ValueError("Use an HTTPS origin or the default local server.")
     req=urllib.request.Request(url+"/api/"+action,json.dumps(payload).encode(),
         {"Authorization":"Bearer "+key,"Content-Type":"application/json"})
+    if delivery and action=="report":
+        req.add_header("Idempotency-Key",delivery)
     with urllib.request.build_opener(Direct).open(req,timeout=12) as response:
         return json.load(response)
 
@@ -79,6 +81,7 @@ def main():
     ttk.Label(frame,textvariable=connection).grid(row=1,column=1)
     results=queue.Queue()
     report=None
+    delivery=None
     credentials=None
     def start(task,fn,*args):
         def worker():
@@ -117,9 +120,9 @@ def main():
         publish.config(state="disabled")
         inspect.config(state="disabled")
         status.set("Sending preview…")
-        start("send",send,*credentials,"report",report)
+        start("send",send,*credentials,"report",report,delivery)
     def drain():
-        nonlocal report,credentials
+        nonlocal report,credentials,delivery
         while not results.empty():
             task,value,error=results.get()
             if task=="ping":
@@ -140,6 +143,8 @@ def main():
             if error:
                 status.set(error)
             elif task=="build":
+                import secrets
+                delivery=secrets.token_hex(16)
                 report=value
                 display(value)
                 status.set("Check source excerpts and commit metadata for secrets before sending.")
